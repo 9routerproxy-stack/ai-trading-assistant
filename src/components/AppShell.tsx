@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { useLocation, Link } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { useLocation, Link, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, TrendingUp, Search, Eye, Newspaper,
   Brain, Settings, ChevronLeft, ChevronRight, Bell, Menu
 } from 'lucide-react'
+import { marketDataService } from '@/services/marketDataService'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/' },
@@ -27,8 +28,39 @@ const PAGE_TITLES: Record<string, string> = {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [headerSearch, setHeaderSearch] = useState('')
+  const [marketStatus, setMarketStatus] = useState<{ isOpen: boolean; status: string; reason: string }>({
+    isOpen: false,
+    status: 'closed',
+    reason: 'Checking market...',
+  })
   const location = useLocation()
+  const navigate = useNavigate()
   const pageTitle = PAGE_TITLES[location.pathname] || 'AI Trading Assistant'
+
+  useEffect(() => {
+    let mounted = true
+    marketDataService.getMarketOverview().then((res) => {
+      if (mounted) {
+        setMarketStatus({
+          isOpen: res.isOpen,
+          status: res.marketStatus,
+          reason: res.isOpen ? 'NSE/BSE Open' : 'NSE/BSE Closed',
+        })
+      }
+    }).catch(() => {
+      if (mounted) {
+        setMarketStatus({ isOpen: false, status: 'closed', reason: 'Market Closed' })
+      }
+    })
+    return () => { mounted = false }
+  }, [])
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!headerSearch.trim()) return
+    navigate(`/research?q=${encodeURIComponent(headerSearch.trim())}`)
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface-primary">
@@ -138,22 +170,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-3">
             {/* Global search */}
-            <div className="hidden md:flex items-center gap-2 bg-surface-tertiary border border-border-primary
+            <form onSubmit={handleSearchSubmit} className="hidden md:flex items-center gap-2 bg-surface-tertiary border border-border-primary
               rounded-lg px-3 py-2 w-[320px] lg:w-[400px] text-sm">
               <Search className="w-4 h-4 text-text-muted shrink-0" />
               <input
                 type="text"
-                placeholder="Search companies, stocks or symbols..."
+                value={headerSearch}
+                onChange={(e) => setHeaderSearch(e.target.value)}
+                placeholder="Search stocks, symbols (e.g. RELIANCE, TCS)..."
                 className="bg-transparent border-none outline-none text-text-primary placeholder:text-text-muted w-full"
-                disabled
-                title="Search will be available when a market data provider is connected"
               />
-            </div>
+            </form>
 
             {/* Market status */}
-            <div className="hidden lg:flex items-center gap-2 text-xs text-text-muted border border-border-primary rounded-lg px-3 py-2">
-              <div className="w-2 h-2 rounded-full bg-text-muted" title="Market status unavailable" />
-              <span>Market Status Unknown</span>
+            <div className="hidden lg:flex items-center gap-2 text-xs border border-border-primary rounded-lg px-3 py-2 bg-surface-tertiary/40">
+              <div
+                className={`w-2 h-2 rounded-full ${marketStatus.isOpen ? 'bg-accent-green animate-pulse' : 'bg-accent-amber'}`}
+                title={marketStatus.reason}
+              />
+              <span className={marketStatus.isOpen ? 'text-accent-green font-medium' : 'text-text-muted'}>
+                {marketStatus.reason}
+              </span>
             </div>
 
             {/* Notifications */}

@@ -1,55 +1,102 @@
-import { TrendingUp, Info } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { TrendingUp, RefreshCw, Clock } from 'lucide-react'
 import { MarketChart } from '@/components/MarketChart'
 import { MarketIndexCard } from '@/components/MarketIndexCard'
 import { SectionCard, EmptyState } from '@/components/ui'
 import type { MarketIndex } from '@/types'
-
-const DEMO_INDICES: MarketIndex[] = [
-  {
-    id: 'nifty50', name: 'NIFTY 50', value: 24857.30, change: 142.65,
-    changePercent: 0.58, status: 'closed', lastUpdated: 'Sample data — not live',
-    sparklineData: [24500, 24620, 24580, 24700, 24650, 24750, 24810, 24780, 24857],
-  },
-  {
-    id: 'sensex', name: 'SENSEX', value: 81709.12, change: -231.44,
-    changePercent: -0.28, status: 'closed', lastUpdated: 'Sample data — not live',
-    sparklineData: [82100, 81900, 82050, 81800, 81750, 81850, 81700, 81650, 81709],
-  },
-  {
-    id: 'banknifty', name: 'BANK NIFTY', value: 53245.80, change: 387.20,
-    changePercent: 0.73, status: 'closed', lastUpdated: 'Sample data — not live',
-    sparklineData: [52700, 52850, 52900, 53000, 52950, 53100, 53150, 53200, 53245],
-  },
-  {
-    id: 'niftyit', name: 'NIFTY IT', value: 43820.50, change: -156.30,
-    changePercent: -0.36, status: 'closed', lastUpdated: 'Sample data — not live',
-    sparklineData: [44000, 43950, 43900, 43850, 43870, 43830, 43810, 43820, 43820],
-  },
-]
+import { marketDataService } from '@/services/marketDataService'
 
 export function MarketOverviewPage() {
+  const [indices, setIndices] = useState<MarketIndex[]>([])
+  const [marketStatus, setMarketStatus] = useState<string>('closed')
+  const [marketReason, setMarketReason] = useState<string>('Connecting to Indian exchanges...')
+  const [loading, setLoading] = useState<boolean>(true)
+  const [lastRefreshed, setLastRefreshed] = useState<string>('')
+  const [selectedChartIndex, setSelectedChartIndex] = useState<string>('^NSEI')
+
+  const loadData = async (refresh = false) => {
+    setLoading(true)
+    try {
+      const overview = await marketDataService.getMarketOverview(refresh)
+      if (overview.indices.length > 0) {
+        setIndices(overview.indices)
+      }
+      setMarketStatus(overview.marketStatus)
+      setMarketReason(overview.reason)
+      setLastRefreshed(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+    } catch (err) {
+      console.error('Error loading market overview page data:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
   return (
     <div className="space-y-6 max-w-[1400px]">
-      <div className="bg-surface-secondary border border-border-primary rounded-xl p-4 flex items-start gap-3">
-        <Info className="w-4 h-4 text-accent-amber mt-0.5 shrink-0" />
-        <p className="text-xs text-text-secondary">
-          Market data shown below is sample/demo data for interface preview. Live data will appear when a market data provider is configured in Settings.
-        </p>
+      <div className="bg-surface-secondary border border-border-primary rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className={`w-2.5 h-2.5 rounded-full ${marketStatus === 'open' ? 'bg-accent-green animate-pulse' : 'bg-accent-amber'}`} />
+          <div>
+            <p className="text-xs font-medium text-text-primary">
+              Live Indian Market Data ({marketReason})
+            </p>
+            <p className="text-[11px] text-text-muted mt-0.5">
+              Tracking NSE & BSE benchmarks with 15-minute delayed quotes during regular trading hours.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {lastRefreshed && (
+            <span className="text-xs text-text-muted flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5" />
+              <span>{lastRefreshed}</span>
+            </span>
+          )}
+          <button
+            onClick={() => loadData(true)}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border-primary text-xs text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-accent-green' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {DEMO_INDICES.map((idx) => (
-          <MarketIndexCard key={idx.id} index={idx} isDemo />
-        ))}
+        {loading && indices.length === 0 ? (
+          [1, 2, 3, 4].map((i) => (
+            <div key={i} className="bg-surface-secondary border border-border-primary rounded-xl p-4 h-28 animate-pulse">
+              <div className="h-3 w-20 bg-surface-hover rounded mb-3" />
+              <div className="h-6 w-32 bg-surface-hover rounded mb-2" />
+              <div className="h-2 w-16 bg-surface-hover rounded" />
+            </div>
+          ))
+        ) : (
+          indices.map((idx) => (
+            <div
+              key={idx.id}
+              onClick={() => setSelectedChartIndex(idx.symbol || idx.name)}
+              className="cursor-pointer"
+            >
+              <MarketIndexCard index={idx} />
+            </div>
+          ))
+        )}
       </div>
 
-      <MarketChart />
+      <MarketChart symbol={selectedChartIndex} />
 
       <SectionCard title="Market Sectors">
         <EmptyState
           icon={TrendingUp}
-          title="Sector performance unavailable"
-          description="Sector-wise market performance will be available when a data provider is connected."
+          title="Sector performance overview"
+          description="Track top Indian sectoral indices such as BANK NIFTY, NIFTY IT, and NIFTY AUTO by selecting their cards above to inspect historical trends."
         />
       </SectionCard>
     </div>
